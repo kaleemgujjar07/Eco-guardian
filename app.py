@@ -1,81 +1,79 @@
+# app.py
 import pandas as pd
 import numpy as np
-import io
-from sklearn.linear_model import LinearRegression
-import plotly.graph_objs as go
+from statsmodels.tsa.statespace.sarimax import SARIMAX
+import plotly.graph_objects as go
 import gradio as gr
+import tempfile
 
-# Default data
-default_csv = """time-tag,f10.7
-2020-01-01,75
-2020-02-01,80
-2020-03-01,85
-2020-04-01,90
-2020-05-01,88
-2020-06-01,92
-2020-07-01,95
-2020-08-01,100
-2020-09-01,98
-2020-10-01,102
-2020-11-01,105
-2020-12-01,108
-"""
-
-def load_data(file):
-    if file is None:
-        df = pd.read_csv(io.StringIO(default_csv))
-    else:
-        df = pd.read_csv(file.name)
-    df["time-tag"] = pd.to_datetime(df["time-tag"])
-    df = df.sort_values("time-tag")
+# -------------------------------
+# Default dataset (monthly F10.7)
+# -------------------------------
+def get_default_data():
+    dates = pd.date_range(start="2020-01-01", end="2024-12-01", freq='MS')
+    f107 = 70 + 20*np.sin(np.linspace(0, 10*np.pi, len(dates)))  # synthetic F10.7 values
+    df = pd.DataFrame({"time-tag": dates, "f10.7": f107})
     return df
 
-def generate_forecast(file=None, predict_months=12):
-    df = load_data(file)
-    df["month_index"] = np.arange(len(df))
+# -------------------------------
+# Forecasting function
+# -------------------------------
+def forecast_f107(file_obj=None, train_start_year=2020, predict_from="2025-01-01", predict_to="2025-12-01"):
+    # Load CSV if provided
+    if file_obj is not None:
+        df = pd.read_csv(file_obj.name)
+        if 'time-tag' not in df.columns or 'f10.7' not in df.columns:
+            return "CSV must have 'time-tag' and 'f10.7' columns", None, None
+        df['time-tag'] = pd.to_datetime(df['time-tag'])
+    else:
+        df = get_default_data()
     
-    X = df["month_index"].values.reshape(-1,1)
-    y = df["f10.7"].values
+    # Filter by training year
+    df = df[df['time-tag'].dt.year >= int(train_start_year)]
+    df = df.set_index('time-tag')
     
-    model = LinearRegression()
-    model.fit(X,y)
+    # Build SARIMAX model
+    try:
+        model = SARIMAX(df['f10.7'], order=(1,1,1), seasonal_order=(1,1,1,12))
+        model_fit = model.fit(disp=False)
+    except:
+        return "Not enough data to train SARIMAX", None, None
     
-    last_index = df["month_index"].iloc[-1]
-    future_index = np.arange(last_index+1, last_index+predict_months+1).reshape(-1,1)
-    forecast_values = model.predict(future_index)
+    # Forecast future
+    future_dates = pd.date_range(start=predict_from, end=predict_to, freq='MS')
+    predictions = model_fit.predict(start=len(df), end=len(df)+len(future_dates)-1)
+    df_forecast = pd.DataFrame({"time-tag": future_dates, "f10.7_forecast": predictions})
     
-    last_date = df["time-tag"].iloc[-1]
-    future_dates = pd.date_range(start=last_date + pd.DateOffset(months=1), periods=predict_months, freq='MS')
-    forecast_df = pd.DataFrame({
-        "time-tag": future_dates,
-        "f10.7_forecast": forecast_values
-    })
-    
-    # Plot with Plotly
+    # Plot
     fig = go.Figure()
-    fig.add_trace(go.Scatter(x=df["time-tag"], y=df["f10.7"], mode='lines+markers', name="Observed"))
-    fig.add_trace(go.Scatter(x=forecast_df["time-tag"], y=forecast_df["f10.7_forecast"], mode='lines+markers', name="Forecast"))
+    fig.add_trace(go.Scatter(x=df.index, y=df['f10.7'], mode='lines+markers', name='Observed'))
+    fig.add_trace(go.Scatter(x=df_forecast['time-tag'], y=df_forecast['f10.7_forecast'], 
+                             mode='lines+markers', name='Forecast'))
     fig.update_layout(title="F10.7 Solar Flux Forecast", xaxis_title="Date", yaxis_title="F10.7")
     
-    # Return plot and CSV
-    csv_buf = io.StringIO()
-    forecast_df.to_csv(csv_buf, index=False)
-    csv_buf.seek(0)
+    # Save CSV to temp file for download
+    temp_file = tempfile.NamedTemporaryFile(delete=False, suffix=".csv")
+    df_forecast.to_csv(temp_file.name, index=False)
     
-    return fig, csv_buf.getvalue()
+    return fig, temp_file.name
 
+# -------------------------------
+# Gradio interface
+# -------------------------------
 iface = gr.Interface(
-    fn=generate_forecast,
+    fn=forecast_f107,
     inputs=[
-        gr.File(label="Upload CSV (time-tag,f10.7)", file_types=[".csv"]),
-        gr.Slider(1,36,value=12,step=1,label="Forecast Months")
+        gr.File(label="Upload CSV (time-tag,f10.7)", file_types=['.csv']),
+        gr.Number(label="Training Start Year", value=2020),
+        gr.Textbox(label="Forecast Start YYYY-MM-DD", value="2025-01-01"),
+        gr.Textbox(label="Forecast End YYYY-MM-DD", value="2025-12-01"),
     ],
     outputs=[
         gr.Plot(label="Forecast Plot"),
         gr.File(label="Download Forecast CSV")
     ],
     title="🌞 SolarSight — F10.7 Solar Forecast",
-    description="Upload your F10.7 CSV or use default data, select forecast months, and click Generate Forecast."
+    description="Upload your CSV with 'time-tag' and 'f10.7'. If no CSV is provided, default synthetic data will be used."
 )
 
-iface.launch(share=True)
+iface.launch()
