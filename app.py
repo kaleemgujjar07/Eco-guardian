@@ -92,15 +92,24 @@ def forecast(file_obj=None, train_year=2020, predict_from="2024-10-01", predict_
 # --------- Gradio UI ---------
 with gr.Blocks() as demo:
     gr.Markdown("# 🌞 SolarSight — F10.7 Solar Forecast")
+    
     file_input = gr.File(label="Upload CSV (time-tag, f10.7)")
     train_year = gr.Slider(1900, 2025, step=1, value=2020, label="Training Start Year")
     predict_from = gr.Textbox("2024-10-01", label="Forecast Start YYYY-MM-DD")
     predict_to = gr.Textbox("2025-12-01", label="Forecast End YYYY-MM-DD")
     run_btn = gr.Button("Generate Forecast")
+    
     sample_out = gr.Dataframe(headers=["Date","f10.7","Days","lag1","lag12","roll12","YearFrac"])
     plot_out = gr.Plot()
     metrics_out = gr.JSON()
     download_file = gr.File()
+    
+    # --------- Make default outputs visible on launch ---------
+    default_sample, default_fig, default_metrics, default_csv = forecast()
+    sample_out.value = default_sample
+    plot_out.value = default_fig
+    metrics_out.value = default_metrics
+    download_file.value = default_csv
     
     run_btn.click(forecast, inputs=[file_input, train_year, predict_from, predict_to],
                   outputs=[sample_out, plot_out, metrics_out, download_file])
