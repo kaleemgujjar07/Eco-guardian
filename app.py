@@ -206,7 +206,6 @@ def run_app(file_obj, train_year, predict_from, predict_to):
     
     # Save CSV to temporary file for download
     import tempfile
-    import os
     with tempfile.NamedTemporaryFile(mode="w", suffix=".csv", delete=False) as f:
         forecast_df.to_csv(f.name, index=False)
         file_path = f.name
@@ -218,21 +217,183 @@ def run_app(file_obj, train_year, predict_from, predict_to):
         file_path
     )
 
-with gr.Blocks(title="SolarSight — F10.7 Forecast") as demo:
-    gr.Markdown("# 🌞 SolarSight — F10.7 Forecasting (2000–2030)")
-    with gr.Row():
-        with gr.Column(scale=2):
-            file_in = gr.File(label="Upload observed dataset (observed-solar-cycle-indices.json or .csv)")
-            train_year = gr.Slider(minimum=1900, maximum=2025, step=1, value=2000, label="Train from year (use recent trend)")
-            predict_from = gr.Textbox(value="2025-10-01", label="Forecast start (YYYY-MM-DD)")
-            predict_to = gr.Textbox(value="2030-12-01", label="Forecast end (YYYY-MM-DD)")
-            run_btn = gr.Button("Run Forecast")
-            download_file = gr.File(label="Download Forecast CSV", visible=True)
-        with gr.Column(scale=3):
-            sample_table = gr.Dataframe(headers=["Date","F10.7","Days","lag1","lag12","roll12","YearFrac"], interactive=False, label="Recent prepared rows (train sample)")
-            graph_out = gr.Plot(label="Observed & Forecast Plot")
-            metrics_out = gr.JSON(label="Model metrics (MAE)")
+# Custom CSS for better styling
+custom_css = """
+# SolarSight Custom Styles
+.gradio-container {
+    font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+}
+.header {
+    background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+    padding: 2rem;
+    border-radius: 15px;
+    color: white;
+    text-align: center;
+    margin-bottom: 2rem;
+}
+.header h1 {
+    margin: 0;
+    font-size: 2.5rem;
+    font-weight: 700;
+}
+.header p {
+    margin: 0.5rem 0 0 0;
+    font-size: 1.2rem;
+    opacity: 0.9;
+}
+.risk-card {
+    background: #fff3cd;
+    border: 2px solid #ffeaa7;
+    border-radius: 10px;
+    padding: 1rem;
+    margin: 1rem 0;
+}
+.risk-card h3 {
+    color: #856404;
+    margin: 0 0 0.5rem 0;
+}
+.risk-card p {
+    margin: 0;
+    color: #856404;
+}
+.info-card {
+    background: #d1ecf1;
+    border: 2px solid #bee5eb;
+    border-radius: 10px;
+    padding: 1rem;
+    margin: 1rem 0;
+}
+.info-card h3 {
+    color: #0c5460;
+    margin: 0 0 0.5rem 0;
+}
+.model-card {
+    background: #f8f9fa;
+    border: 1px solid #dee2e6;
+    border-radius: 8px;
+    padding: 1rem;
+    margin: 0.5rem 0;
+}
+.download-section {
+    background: #e8f5e8;
+    border: 2px solid #4caf50;
+    border-radius: 10px;
+    padding: 1rem;
+    text-align: center;
+}
+"""
+
+with gr.Blocks(title="SolarSight — F10.7 Solar Forecast", css=custom_css) as demo:
     
+    # Header Section
+    with gr.Column(elem_classes="header"):
+        gr.Markdown("""
+        # 🌞 SolarSight - F10.7 Solar Radio Flux Forecasting
+        *Predicting Solar Activity for Space Weather Applications*
+        """)
+    
+    with gr.Row():
+        # Left Panel - Controls
+        with gr.Column(scale=1):
+            # Project Info Card
+            with gr.Column(elem_classes="info-card"):
+                gr.Markdown("""
+                ### 🚀 NASA Hackathon Project
+                **SolarSight** uses machine learning to forecast solar radio flux (F10.7), 
+                crucial for satellite operations, communications, and space weather monitoring.
+                """)
+            
+            # Risk Information
+            with gr.Column(elem_classes="risk-card"):
+                gr.Markdown("""
+                ### ⚠️ Risk Thresholds
+                - **>170 sfu**: High solar activity risk
+                - **150-170 sfu**: Moderate risk  
+                - **<150 sfu**: Normal conditions
+                """)
+            
+            # Upload Section
+            gr.Markdown("### 📁 Upload Solar Data")
+            file_in = gr.File(
+                label="Upload observed dataset",
+                file_types=[".json", ".csv"],
+                info="Upload observed-solar-cycle-indices.json or .csv file"
+            )
+            
+            # Training Parameters
+            gr.Markdown("### ⚙️ Model Parameters")
+            train_year = gr.Slider(
+                minimum=1900, 
+                maximum=2025, 
+                step=1, 
+                value=2000, 
+                label="Training Start Year",
+                info="Use recent data for better trend capture"
+            )
+            
+            # Forecast Period
+            with gr.Row():
+                predict_from = gr.Textbox(
+                    value="2025-10-01", 
+                    label="Forecast Start",
+                    info="YYYY-MM-DD format"
+                )
+                predict_to = gr.Textbox(
+                    value="2030-12-01", 
+                    label="Forecast End", 
+                    info="YYYY-MM-DD format"
+                )
+            
+            # Action Buttons
+            with gr.Row():
+                run_btn = gr.Button("🚀 Generate Forecast", variant="primary", size="lg")
+            
+            # Download Section
+            with gr.Column(elem_classes="download-section"):
+                gr.Markdown("### 📥 Download Results")
+                download_file = gr.File(
+                    label="Download Forecast CSV", 
+                    visible=True,
+                    file_types=[".csv"]
+                )
+        
+        # Right Panel - Results
+        with gr.Column(scale=2):
+            # Model Information
+            with gr.Column(elem_classes="model-card"):
+                gr.Markdown("""
+                ### 🧠 Ensemble Model Architecture
+                **Linear Regression** • **Polynomial Regression** • **SARIMAX Time Series**
+                """)
+            
+            # Results Tabs
+            with gr.Tabs():
+                with gr.TabItem("📈 Forecast Visualization"):
+                    graph_out = gr.Plot(
+                        label="Solar Activity Forecast", 
+                        show_label=True
+                    )
+                
+                with gr.TabItem("📊 Training Data"):
+                    sample_table = gr.Dataframe(
+                        headers=["Date", "F10.7", "Days", "lag1", "lag12", "roll12", "YearFrac"], 
+                        interactive=False, 
+                        label="Recent Training Data Sample"
+                    )
+                
+                with gr.TabItem("📋 Model Performance"):
+                    metrics_out = gr.JSON(
+                        label="Model Evaluation Metrics",
+                        info="MAE (Mean Absolute Error) on validation set"
+                    )
+    
+    # Footer
+    gr.Markdown("""
+    ---
+    *Built for NASA Hackathon 2024 • SolarSight helps protect space infrastructure through accurate solar activity forecasting*
+    """)
+    
+    # Connect the button
     run_btn.click(
         fn=run_app, 
         inputs=[file_in, train_year, predict_from, predict_to], 
