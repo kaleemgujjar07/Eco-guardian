@@ -365,12 +365,7 @@ with gr.Blocks(title="SolarSight — F10.7 Solar Forecast", css=custom_css) as d
                     )
                     gr.Markdown("MAE (Mean Absolute Error) on validation set", elem_classes="param-help")
     
-    # Footer
-    gr.Markdown("""
-    ---
-    *Built for NASA Hackathon 2024 • SolarSight helps protect space infrastructure through accurate solar activity forecasting*
-    """)
-    
+   
     # Connect the button
     run_btn.click(
         fn=run_app, 
