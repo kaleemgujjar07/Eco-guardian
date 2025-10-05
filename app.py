@@ -315,35 +315,89 @@ def plot_observed_and_forecast(df_observed, forecast_df):
     # Observed data
     obs = df_observed[["time-tag","f10.7"]].dropna()
     if not obs.empty:
-        fig.add_trace(go.Scatter(x=obs["time-tag"], y=obs["f10.7"], mode='lines+markers', 
-                               name='Observed', line=dict(color='#0b6ea6', width=3)))
+        fig.add_trace(go.Scatter(
+            x=obs["time-tag"], 
+            y=obs["f10.7"], 
+            mode='lines+markers', 
+            name='Observed Data', 
+            line=dict(color='#4A90E2', width=3),
+            marker=dict(size=4, color='#4A90E2')
+        ))
     
-    # Forecasts
-    fig.add_trace(go.Scatter(x=forecast_df["Date"], y=forecast_df["Pred_Ensemble"], 
-                           mode='lines+markers', name='Ensemble Forecast', 
-                           line=dict(color='#ff7f0e', width=4)))
-    fig.add_trace(go.Scatter(x=forecast_df["Date"], y=forecast_df["Pred_Lin"], 
-                           mode='lines', name='Linear', opacity=0.7, line=dict(dash='dash')))
-    fig.add_trace(go.Scatter(x=forecast_df["Date"], y=forecast_df["Pred_Poly"], 
-                           mode='lines', name='Polynomial', opacity=0.7, line=dict(dash='dot')))
-    fig.add_trace(go.Scatter(x=forecast_df["Date"], y=forecast_df["Pred_SARIMAX"], 
-                           mode='lines', name='SARIMAX', opacity=0.7))
+    # Forecasts with lighter, more distinct colors
+    fig.add_trace(go.Scatter(
+        x=forecast_df["Date"], 
+        y=forecast_df["Pred_Ensemble"], 
+        mode='lines+markers',
+        name='🌟 Ensemble Forecast', 
+        line=dict(color='#FF6B6B', width=4),
+        marker=dict(size=5, color='#FF6B6B')
+    ))
+    fig.add_trace(go.Scatter(
+        x=forecast_df["Date"], 
+        y=forecast_df["Pred_Lin"], 
+        mode='lines',
+        name='Linear Model', 
+        opacity=0.7, 
+        line=dict(color='#50C878', width=2, dash='dash')
+    ))
+    fig.add_trace(go.Scatter(
+        x=forecast_df["Date"], 
+        y=forecast_df["Pred_Poly"], 
+        mode='lines',
+        name='Polynomial Model', 
+        opacity=0.7, 
+        line=dict(color='#FFA500', width=2, dash='dot')
+    ))
+    fig.add_trace(go.Scatter(
+        x=forecast_df["Date"], 
+        y=forecast_df["Pred_SARIMAX"], 
+        mode='lines',
+        name='SARIMAX Model', 
+        opacity=0.7, 
+        line=dict(color='#9370DB', width=2)
+    ))
 
-    # Risk thresholds
-    fig.add_hline(y=170, line=dict(color='red', dash='dash', width=2), 
-                  annotation_text="🚨 High Risk (>170)", annotation_position="top left")
-    fig.add_hline(y=150, line=dict(color='orange', dash='dash', width=2), 
-                  annotation_text="⚠️ Moderate Risk (150-170)", annotation_position="top left")
+    # Risk thresholds with better styling
+    fig.add_hline(
+        y=170, 
+        line=dict(color='#FF4444', dash='dash', width=2), 
+        annotation_text="🚨 High Risk (>170 sfu)", 
+        annotation_position="top left",
+        annotation_font_size=12
+    )
+    fig.add_hline(
+        y=150, 
+        line=dict(color='#FFA500', dash='dash', width=2), 
+        annotation_text="⚠️ Moderate Risk (150-170 sfu)", 
+        annotation_position="top left",
+        annotation_font_size=12
+    )
     
     fig.update_layout(
-        title="🌞 Solar Radio Flux (F10.7) Forecast",
+        title=dict(
+            text="🌞 Solar Radio Flux (F10.7) Forecast",
+            x=0.5,
+            font=dict(size=24, color='#2C3E50')
+        ),
         xaxis_title="Date",
         yaxis_title="F10.7 (Solar Flux Units)",
         template='plotly_white',
         height=600,
-        font=dict(size=14),
-        legend=dict(orientation="h", yanchor="bottom", y=1.02, xanchor="right", x=1)
+        font=dict(size=14, family='Arial'),
+        legend=dict(
+            orientation="h",
+            yanchor="bottom",
+            y=1.02,
+            xanchor="center",
+            x=0.5,
+            bgcolor='rgba(255,255,255,0.8)'
+        ),
+        plot_bgcolor='rgba(248,250,252,1)',
+        paper_bgcolor='rgba(255,255,255,1)',
+        margin=dict(l=50, r=50, t=80, b=50)
     )
+    
     return fig
 
 # --------- Gradio UI ---------
@@ -387,75 +441,73 @@ def run_app(file_obj, train_year, predict_from, predict_to):
         file_path
     )
 
-# Custom CSS for beautiful styling
+# Light and professional CSS
 custom_css = """
 .gradio-container {
     font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
-    background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+    background: linear-gradient(135deg, #f5f7fa 0%, #c3cfe2 100%);
 }
 .main-header {
-    background: linear-gradient(135deg, #1e3c72 0%, #2a5298 100%);
+    background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
     padding: 2.5rem;
-    border-radius: 20px;
+    border-radius: 15px;
     color: white;
     text-align: center;
     margin-bottom: 2rem;
-    box-shadow: 0 10px 30px rgba(0,0,0,0.3);
+    box-shadow: 0 4px 15px rgba(0,0,0,0.1);
 }
 .main-header h1 {
     margin: 0;
-    font-size: 2.8rem;
-    font-weight: 800;
-    background: linear-gradient(45deg, #fff, #a8edea);
-    -webkit-background-clip: text;
-    -webkit-text-fill-color: transparent;
-    text-shadow: 0 2px 4px rgba(0,0,0,0.3);
+    font-size: 2.5rem;
+    font-weight: 700;
+    color: white;
 }
 .main-header p {
     margin: 0.5rem 0 0 0;
-    font-size: 1.3rem;
+    font-size: 1.2rem;
     opacity: 0.9;
     font-weight: 300;
 }
 .control-panel {
-    background: white;
-    padding: 2rem;
-    border-radius: 15px;
-    box-shadow: 0 8px 25px rgba(0,0,0,0.1);
-    margin-bottom: 2rem;
+    background: rgba(255, 255, 255, 0.95);
+    padding: 1.5rem;
+    border-radius: 12px;
+    box-shadow: 0 4px 12px rgba(0,0,0,0.08);
+    margin-bottom: 1.5rem;
+    backdrop-filter: blur(10px);
 }
 .info-card {
-    background: linear-gradient(135deg, #d4fc79 0%, #96e6a1 100%);
-    border-radius: 12px;
-    padding: 1.5rem;
-    margin: 1rem 0;
-    border-left: 5px solid #2ecc71;
+    background: linear-gradient(135deg, #a8edea 0%, #fed6e3 100%);
+    border-radius: 10px;
+    padding: 1.2rem;
+    margin: 0.8rem 0;
+    border-left: 4px solid #667eea;
 }
 .risk-card {
-    background: linear-gradient(135deg, #ff9a9e 0%, #fecfef 100%);
-    border-radius: 12px;
-    padding: 1.5rem;
-    margin: 1rem 0;
-    border-left: 5px solid #e74c3c;
+    background: linear-gradient(135deg, #ffd1ff 0%, #fad0c4 100%);
+    border-radius: 10px;
+    padding: 1.2rem;
+    margin: 0.8rem 0;
+    border-left: 4px solid #ff6b6b;
 }
 .model-card {
-    background: linear-gradient(135deg, #a1c4fd 0%, #c2e9fb 100%);
-    border-radius: 12px;
-    padding: 1.5rem;
-    margin: 1rem 0;
-    border-left: 5px solid #3498db;
+    background: linear-gradient(135deg, #d4fc79 0%, #96e6a1 100%);
+    border-radius: 10px;
+    padding: 1.2rem;
+    margin: 0.8rem 0;
+    border-left: 4px solid #50C878;
 }
 .download-section {
     background: linear-gradient(135deg, #84fab0 0%, #8fd3f4 100%);
-    border-radius: 12px;
-    padding: 1.5rem;
+    border-radius: 10px;
+    padding: 1.2rem;
     text-align: center;
-    margin: 1rem 0;
-    border-left: 5px solid #27ae60;
+    margin: 0.8rem 0;
+    border-left: 4px solid #27ae60;
 }
 .param-help {
-    font-size: 0.9em;
-    color: #7f8c8d;
+    font-size: 0.85em;
+    color: #666;
     margin-top: 0.25rem;
     font-style: italic;
 }
@@ -464,16 +516,21 @@ custom_css = """
     border: none !important;
     padding: 12px 30px !important;
     font-size: 1.1rem !important;
-    border-radius: 50px !important;
+    border-radius: 25px !important;
     transition: all 0.3s ease !important;
+    color: white !important;
+    font-weight: 600 !important;
 }
 .btn-primary:hover {
     transform: translateY(-2px);
-    box-shadow: 0 5px 15px rgba(0,0,0,0.2);
+    box-shadow: 0 6px 20px rgba(102, 126, 234, 0.4);
 }
-.tab-button {
-    background: linear-gradient(135deg, #667eea 0%, #764ba2 100%) !important;
-    color: white !important;
+.results-panel {
+    background: rgba(255, 255, 255, 0.95);
+    padding: 1.5rem;
+    border-radius: 12px;
+    box-shadow: 0 4px 12px rgba(0,0,0,0.08);
+    backdrop-filter: blur(10px);
 }
 """
 
@@ -569,43 +626,45 @@ with gr.Blocks(title="SolarSight — NASA F10.7 Solar Forecast", css=custom_css)
         
         # Right Panel - Results
         with gr.Column(scale=2):
-            with gr.Tabs():
-                with gr.TabItem("📊 Forecast Visualization"):
-                    graph_out = gr.Plot(
-                        label="Solar Activity Forecast",
-                        show_label=True
-                    )
-                    gr.Markdown("""
-                    **Chart Guide:**
-                    - 🔵 **Blue line**: Historical observed data
-                    - 🟠 **Orange line**: Ensemble forecast (recommended)
-                    - Other lines: Individual model predictions
-                    """, elem_classes="param-help")
-                
-                with gr.TabItem("📋 Training Data Sample"):
-                    sample_table = gr.Dataframe(
-                        headers=["Date", "F10.7", "Days", "lag1", "lag12", "roll12", "YearFrac"], 
-                        interactive=False, 
-                        label="Recent Training Data"
-                    )
-                    gr.Markdown("*Showing the most recent data points used for model training*", elem_classes="param-help")
-                
-                with gr.TabItem("🎯 Model Performance"):
-                    metrics_out = gr.JSON(
-                        label="Model Evaluation Metrics"
-                    )
-                    gr.Markdown("""
-                    **Metrics Explanation:**
-                    - **MAE (Mean Absolute Error)**: Lower values indicate better accuracy
-                    - Calculated on the last 12 months of training data
-                    - Helps compare model performance
-                    """, elem_classes="param-help")
+            with gr.Column(elem_classes="results-panel"):
+                with gr.Tabs():
+                    with gr.TabItem("📊 Forecast Visualization"):
+                        graph_out = gr.Plot(
+                            label="Solar Activity Forecast"
+                        )
+                        gr.Markdown("""
+                        **Chart Guide:**
+                        - 🔵 **Blue line**: Historical observed data
+                        - 🔴 **Red line**: Ensemble forecast (recommended)
+                        - 🟢 **Green line**: Linear model
+                        - 🟠 **Orange line**: Polynomial model
+                        - 🟣 **Purple line**: SARIMAX model
+                        """, elem_classes="param-help")
+                    
+                    with gr.TabItem("📋 Training Data Sample"):
+                        sample_table = gr.Dataframe(
+                            headers=["Date", "F10.7", "Days", "lag1", "lag12", "roll12", "YearFrac"], 
+                            interactive=False, 
+                            label="Recent Training Data"
+                        )
+                        gr.Markdown("*Showing the most recent data points used for model training*", elem_classes="param-help")
+                    
+                    with gr.TabItem("🎯 Model Performance"):
+                        metrics_out = gr.JSON(
+                            label="Model Evaluation Metrics"
+                        )
+                        gr.Markdown("""
+                        **Metrics Explanation:**
+                        - **MAE (Mean Absolute Error)**: Lower values indicate better accuracy
+                        - Calculated on the last 12 months of training data
+                        - Helps compare model performance
+                        """, elem_classes="param-help")
     
     # Footer
     gr.Markdown("""
     ---
-    <div style="text-align: center; color: #7f8c8d; padding: 2rem;">
-        <h3>🌌 Built for NASA Hackathon 2025</h3>
+    <div style="text-align: center; color: #666; padding: 1.5rem;">
+        <h3 style="color: #2C3E50;">🌌 Built for NASA Hackathon 2024</h3>
         <p>SolarSight helps protect space infrastructure through accurate solar activity forecasting</p>
         <p><em>Using Ensemble Machine Learning for reliable predictions</em></p>
     </div>
