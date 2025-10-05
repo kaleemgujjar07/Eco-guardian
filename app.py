@@ -8,6 +8,104 @@ import plotly.graph_objects as go
 import gradio as gr
 import io
 import traceback
+import os
+
+# --------- Default Data Loader ---------
+def load_default_data():
+    try:
+        # Check if the test data file exists in the Hugging Face space
+        if os.path.exists("solar_test_data.csv"):
+            return "solar_test_data.csv"
+        else:
+            # Create default test data if file doesn't exist
+            default_data = """time-tag,f10.7
+2018-01-01,68.2
+2018-02-01,69.5
+2018-03-01,71.1
+2018-04-01,72.8
+2018-05-01,74.3
+2018-06-01,76.1
+2018-07-01,78.2
+2018-08-01,80.5
+2018-09-01,82.7
+2018-10-01,85.1
+2018-11-01,87.6
+2018-12-01,90.2
+2019-01-01,92.8
+2019-02-01,95.3
+2019-03-01,98.1
+2019-04-01,101.2
+2019-05-01,104.5
+2019-06-01,107.8
+2019-07-01,111.3
+2019-08-01,114.9
+2019-09-01,118.2
+2019-10-01,121.7
+2019-11-01,125.3
+2019-12-01,128.9
+2020-01-01,132.5
+2020-02-01,136.1
+2020-03-01,139.8
+2020-04-01,143.2
+2020-05-01,146.7
+2020-06-01,150.1
+2020-07-01,153.8
+2020-08-01,157.2
+2020-09-01,160.5
+2020-10-01,163.9
+2020-11-01,167.2
+2020-12-01,170.5
+2021-01-01,168.9
+2021-02-01,166.3
+2021-03-01,163.7
+2021-04-01,161.2
+2021-05-01,158.8
+2021-06-01,156.3
+2021-07-01,153.9
+2021-08-01,151.4
+2021-09-01,149.1
+2021-10-01,146.7
+2021-11-01,144.3
+2021-12-01,142.0
+2022-01-01,139.8
+2022-02-01,137.5
+2022-03-01,135.3
+2022-04-01,133.1
+2022-05-01,131.0
+2022-06-01,128.9
+2022-07-01,126.8
+2022-08-01,124.8
+2022-09-01,122.8
+2022-10-01,120.9
+2022-11-01,119.0
+2022-12-01,117.2
+2023-01-01,115.4
+2023-02-01,113.7
+2023-03-01,112.0
+2023-04-01,110.4
+2023-05-01,108.8
+2023-06-01,107.3
+2023-07-01,105.8
+2023-08-01,104.4
+2023-09-01,103.0
+2023-10-01,101.7
+2023-11-01,100.4
+2023-12-01,99.2
+2024-01-01,98.0
+2024-02-01,96.9
+2024-03-01,95.8
+2024-04-01,94.8
+2024-05-01,93.8
+2024-06-01,92.9
+2024-07-01,92.0
+2024-08-01,91.2
+2024-09-01,90.4"""
+            
+            with open("solar_test_data.csv", "w") as f:
+                f.write(default_data)
+            return "solar_test_data.csv"
+    except:
+        return None
 
 # --------- Utilities ---------
 def load_observed(path_or_buffer):
@@ -100,9 +198,6 @@ def train_sarimax(y_series):
                              trend='c', enforce_stationarity=False, enforce_invertibility=False)
         res = model.fit(disp=False, maxiter=50)
         return res
-
-def make_future_dates(start_date, periods):
-    return pd.date_range(start=start_date, periods=periods, freq='M')
 
 def ensemble_predictions(dfs_preds):
     arr = np.vstack([p for p in dfs_preds])
@@ -221,29 +316,40 @@ def plot_observed_and_forecast(df_observed, forecast_df):
     obs = df_observed[["time-tag","f10.7"]].dropna()
     if not obs.empty:
         fig.add_trace(go.Scatter(x=obs["time-tag"], y=obs["f10.7"], mode='lines+markers', 
-                               name='Observed', line=dict(color='#0b6ea6')))
+                               name='Observed', line=dict(color='#0b6ea6', width=3)))
     
     # Forecasts
     fig.add_trace(go.Scatter(x=forecast_df["Date"], y=forecast_df["Pred_Ensemble"], 
-                           mode='lines+markers', name='Ensemble Forecast', line=dict(color='#ff7f0e')))
+                           mode='lines+markers', name='Ensemble Forecast', 
+                           line=dict(color='#ff7f0e', width=4)))
     fig.add_trace(go.Scatter(x=forecast_df["Date"], y=forecast_df["Pred_Lin"], 
-                           mode='lines', name='Linear', opacity=0.6))
+                           mode='lines', name='Linear', opacity=0.7, line=dict(dash='dash')))
     fig.add_trace(go.Scatter(x=forecast_df["Date"], y=forecast_df["Pred_Poly"], 
-                           mode='lines', name='Poly (deg3)', opacity=0.6))
+                           mode='lines', name='Polynomial', opacity=0.7, line=dict(dash='dot')))
     fig.add_trace(go.Scatter(x=forecast_df["Date"], y=forecast_df["Pred_SARIMAX"], 
-                           mode='lines', name='SARIMAX', opacity=0.6))
+                           mode='lines', name='SARIMAX', opacity=0.7))
 
-    fig.add_hline(y=170, line=dict(color='red', dash='dash'), 
-                  annotation_text="High risk >170", annotation_position="top left")
-    fig.update_layout(title="Observed F10.7 and Forecast (Ensemble)", 
-                     xaxis_title="Date", yaxis_title="F10.7 (sfu)", 
-                     template='plotly_white')
+    # Risk thresholds
+    fig.add_hline(y=170, line=dict(color='red', dash='dash', width=2), 
+                  annotation_text="🚨 High Risk (>170)", annotation_position="top left")
+    fig.add_hline(y=150, line=dict(color='orange', dash='dash', width=2), 
+                  annotation_text="⚠️ Moderate Risk (150-170)", annotation_position="top left")
+    
+    fig.update_layout(
+        title="🌞 Solar Radio Flux (F10.7) Forecast",
+        xaxis_title="Date",
+        yaxis_title="F10.7 (Solar Flux Units)",
+        template='plotly_white',
+        height=600,
+        font=dict(size=14),
+        legend=dict(orientation="h", yanchor="bottom", y=1.02, xanchor="right", x=1)
+    )
     return fig
 
 # --------- Gradio UI ---------
 def run_app(file_obj, train_year, predict_from, predict_to):
     if file_obj is None:
-        return "Please upload a data file", None, None, None
+        return "❌ Please upload a data file", None, None, None
     
     print("Running app with parameters:")
     print(f"Train year: {train_year}")
@@ -253,7 +359,7 @@ def run_app(file_obj, train_year, predict_from, predict_to):
                            predict_from=predict_from, predict_to=predict_to)
     
     if "error" in out:
-        error_msg = f"Error: {out['error']}"
+        error_msg = f"❌ Error: {out['error']}"
         print(error_msg)
         return error_msg, None, None, None
         
@@ -281,44 +387,233 @@ def run_app(file_obj, train_year, predict_from, predict_to):
         file_path
     )
 
+# Custom CSS for beautiful styling
+custom_css = """
+.gradio-container {
+    font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+    background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+}
+.main-header {
+    background: linear-gradient(135deg, #1e3c72 0%, #2a5298 100%);
+    padding: 2.5rem;
+    border-radius: 20px;
+    color: white;
+    text-align: center;
+    margin-bottom: 2rem;
+    box-shadow: 0 10px 30px rgba(0,0,0,0.3);
+}
+.main-header h1 {
+    margin: 0;
+    font-size: 2.8rem;
+    font-weight: 800;
+    background: linear-gradient(45deg, #fff, #a8edea);
+    -webkit-background-clip: text;
+    -webkit-text-fill-color: transparent;
+    text-shadow: 0 2px 4px rgba(0,0,0,0.3);
+}
+.main-header p {
+    margin: 0.5rem 0 0 0;
+    font-size: 1.3rem;
+    opacity: 0.9;
+    font-weight: 300;
+}
+.control-panel {
+    background: white;
+    padding: 2rem;
+    border-radius: 15px;
+    box-shadow: 0 8px 25px rgba(0,0,0,0.1);
+    margin-bottom: 2rem;
+}
+.info-card {
+    background: linear-gradient(135deg, #d4fc79 0%, #96e6a1 100%);
+    border-radius: 12px;
+    padding: 1.5rem;
+    margin: 1rem 0;
+    border-left: 5px solid #2ecc71;
+}
+.risk-card {
+    background: linear-gradient(135deg, #ff9a9e 0%, #fecfef 100%);
+    border-radius: 12px;
+    padding: 1.5rem;
+    margin: 1rem 0;
+    border-left: 5px solid #e74c3c;
+}
+.model-card {
+    background: linear-gradient(135deg, #a1c4fd 0%, #c2e9fb 100%);
+    border-radius: 12px;
+    padding: 1.5rem;
+    margin: 1rem 0;
+    border-left: 5px solid #3498db;
+}
+.download-section {
+    background: linear-gradient(135deg, #84fab0 0%, #8fd3f4 100%);
+    border-radius: 12px;
+    padding: 1.5rem;
+    text-align: center;
+    margin: 1rem 0;
+    border-left: 5px solid #27ae60;
+}
+.param-help {
+    font-size: 0.9em;
+    color: #7f8c8d;
+    margin-top: 0.25rem;
+    font-style: italic;
+}
+.btn-primary {
+    background: linear-gradient(135deg, #667eea 0%, #764ba2 100%) !important;
+    border: none !important;
+    padding: 12px 30px !important;
+    font-size: 1.1rem !important;
+    border-radius: 50px !important;
+    transition: all 0.3s ease !important;
+}
+.btn-primary:hover {
+    transform: translateY(-2px);
+    box-shadow: 0 5px 15px rgba(0,0,0,0.2);
+}
+.tab-button {
+    background: linear-gradient(135deg, #667eea 0%, #764ba2 100%) !important;
+    color: white !important;
+}
+"""
+
 # --------- Launch App ---------
-with gr.Blocks(title="SolarSight — F10.7 Solar Forecast") as demo:
+with gr.Blocks(title="SolarSight — NASA F10.7 Solar Forecast", css=custom_css) as demo:
     
-    gr.Markdown("""
-    # 🌞 SolarSight - F10.7 Solar Radio Flux Forecasting
-    *NASA Hackathon Project - Predicting Solar Activity for Space Weather Applications*
-    """)
+    # Header Section
+    with gr.Column(elem_classes="main-header"):
+        gr.Markdown("""
+        # 🌞 SolarSight - F10.7 Solar Radio Flux Forecasting
+        *NASA Hackathon Project • Predicting Solar Activity for Space Weather Applications*
+        """)
     
     with gr.Row():
+        # Left Panel - Controls
         with gr.Column(scale=1):
-            gr.Markdown("### 📁 Upload Solar Data")
-            file_in = gr.File(label="Upload observed dataset (JSON or CSV)",
-                             file_types=[".csv", ".json"])
-            gr.Markdown("**Supported formats:** CSV or JSON with 'time-tag' and 'f10.7' columns")
-            
-            gr.Markdown("### ⚙️ Model Parameters")
-            train_year = gr.Slider(1900, 2025, value=2020, label="Training Start Year")
-            
-            predict_from = gr.Textbox(value="2024-01-01", label="Forecast Start (YYYY-MM-DD)")
-            predict_to = gr.Textbox(value="2026-12-01", label="Forecast End (YYYY-MM-DD)")
-            
-            run_btn = gr.Button("🚀 Generate Forecast", variant="primary")
-            download_file = gr.File(label="Download Forecast CSV")
-            
+            with gr.Column(elem_classes="control-panel"):
+                # Project Info Card
+                with gr.Column(elem_classes="info-card"):
+                    gr.Markdown("""
+                    ### 🚀 About This Project
+                    **SolarSight** uses advanced machine learning to forecast solar radio flux (F10.7), 
+                    which is crucial for:
+                    - **Satellite operations** 🛰️
+                    - **Space weather monitoring** 🌌
+                    - **Radio communications** 📡
+                    - **Astronaut safety** 👨‍🚀
+                    """)
+                
+                # Risk Information
+                with gr.Column(elem_classes="risk-card"):
+                    gr.Markdown("""
+                    ### ⚠️ Solar Activity Risk Levels
+                    - **🔴 >170 sfu**: High solar activity risk
+                    - **🟠 150-170 sfu**: Moderate risk  
+                    - **🟢 <150 sfu**: Normal conditions
+                    """)
+                
+                # Upload Section
+                gr.Markdown("### 📁 Upload Solar Data")
+                file_in = gr.File(
+                    label="Upload observed dataset (JSON or CSV format)",
+                    file_types=[".csv", ".json"],
+                    value=load_default_data()  # Pre-load the test file
+                )
+                gr.Markdown("💡 *Default test data loaded. You can upload your own dataset.*", elem_classes="param-help")
+                
+                # Model Information
+                with gr.Column(elem_classes="model-card"):
+                    gr.Markdown("""
+                    ### 🧠 Ensemble Model Architecture
+                    - **Linear Regression**: Captures basic trends
+                    - **Polynomial Regression**: Models solar cycles
+                    - **SARIMAX**: Handles seasonality & time patterns
+                    - **Ensemble**: Combines all for robust predictions
+                    """)
+                
+                # Training Parameters
+                gr.Markdown("### ⚙️ Model Parameters")
+                train_year = gr.Slider(
+                    minimum=1900, 
+                    maximum=2025, 
+                    step=1, 
+                    value=2018, 
+                    label="📅 Training Start Year"
+                )
+                gr.Markdown("*Use recent data for better trend capture*", elem_classes="param-help")
+                
+                # Forecast Period
+                with gr.Row():
+                    predict_from = gr.Textbox(
+                        value="2024-10-01", 
+                        label="📊 Forecast Start Date"
+                    )
+                    predict_to = gr.Textbox(
+                        value="2027-12-01", 
+                        label="📈 Forecast End Date"
+                    )
+                gr.Markdown("*Use YYYY-MM-DD format*", elem_classes="param-help")
+                
+                # Action Button
+                with gr.Row():
+                    run_btn = gr.Button("🚀 Generate Solar Forecast", variant="primary", size="lg")
+                
+                # Download Section
+                with gr.Column(elem_classes="download-section"):
+                    gr.Markdown("### 📥 Download Forecast Results")
+                    download_file = gr.File(
+                        label="Download Forecast CSV", 
+                        visible=True
+                    )
+                    gr.Markdown("*Contains ensemble predictions and individual model forecasts*", elem_classes="param-help")
+        
+        # Right Panel - Results
         with gr.Column(scale=2):
             with gr.Tabs():
-                with gr.TabItem("📈 Forecast Visualization"):
-                    graph_out = gr.Plot(label="Solar Activity Forecast")
-                with gr.TabItem("📊 Training Data"):
-                    sample_table = gr.Dataframe(label="Training Data Sample")
-                with gr.TabItem("📋 Model Performance"):
-                    metrics_out = gr.JSON(label="Model Metrics")
+                with gr.TabItem("📊 Forecast Visualization"):
+                    graph_out = gr.Plot(
+                        label="Solar Activity Forecast",
+                        show_label=True
+                    )
+                    gr.Markdown("""
+                    **Chart Guide:**
+                    - 🔵 **Blue line**: Historical observed data
+                    - 🟠 **Orange line**: Ensemble forecast (recommended)
+                    - Other lines: Individual model predictions
+                    """, elem_classes="param-help")
+                
+                with gr.TabItem("📋 Training Data Sample"):
+                    sample_table = gr.Dataframe(
+                        headers=["Date", "F10.7", "Days", "lag1", "lag12", "roll12", "YearFrac"], 
+                        interactive=False, 
+                        label="Recent Training Data",
+                        height=400
+                    )
+                    gr.Markdown("*Showing the most recent data points used for model training*", elem_classes="param-help")
+                
+                with gr.TabItem("🎯 Model Performance"):
+                    metrics_out = gr.JSON(
+                        label="Model Evaluation Metrics",
+                        height=300
+                    )
+                    gr.Markdown("""
+                    **Metrics Explanation:**
+                    - **MAE (Mean Absolute Error)**: Lower values indicate better accuracy
+                    - Calculated on the last 12 months of training data
+                    - Helps compare model performance
+                    """, elem_classes="param-help")
     
+    # Footer
     gr.Markdown("""
     ---
-    *Built for NASA Hackathon 2025 • SolarSight helps protect space infrastructure through accurate solar activity forecasting*
+    <div style="text-align: center; color: #7f8c8d; padding: 2rem;">
+        <h3>🌌 Built for NASA Hackathon 2025</h3>
+        <p>SolarSight helps protect space infrastructure through accurate solar activity forecasting</p>
+        <p><em>Using Ensemble Machine Learning for reliable predictions</em></p>
+    </div>
     """)
     
+    # Connect the button
     run_btn.click(
         fn=run_app, 
         inputs=[file_in, train_year, predict_from, predict_to], 
