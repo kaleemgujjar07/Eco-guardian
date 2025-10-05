@@ -1,0 +1,233 @@
+# app.py
+import pandas as pd
+import numpy as np
+from sklearn.linear_model import LinearRegression
+from sklearn.preprocessing import PolynomialFeatures
+from sklearn.metrics import mean_absolute_error
+import statsmodels.api as sm
+import plotly.graph_objects as go
+import gradio as gr
+import io
+
+# --------- Utilities ---------
+def load_observed(path_or_buffer):
+    # Accepts a file path or buffer (json/csv). Returns cleaned DataFrame.
+    try:
+        df = pd.read_json(path_or_buffer) if str(path_or_buffer).lower().endswith('.json') else pd.read_csv(path_or_buffer)
+    except Exception:
+        # Try both
+        try:
+            df = pd.read_json(path_or_buffer)
+        except Exception:
+            df = pd.read_csv(path_or_buffer)
+    # parse time-tag
+    df["time-tag"] = pd.to_datetime(df["time-tag"], format="%Y-%m", errors="coerce")
+    # Replace placeholder invalid -1.0 with NaN
+    if "f10.7" in df.columns:
+        df["f10.7"] = pd.to_numeric(df["f10.7"], errors="coerce")
+        df.loc[df["f10.7"] <= 0, "f10.7"] = np.nan
+    df = df.dropna(subset=["time-tag"])
+    df = df.sort_values("time-tag").reset_index(drop=True)
+    return df
+
+def prepare_features(df):
+    # Focus on monthly data. Create features: year_fraction, lag1, lag12, rolling mean(12)
+    data = df[["time-tag", "f10.7"]].copy().rename(columns={"time-tag":"Date","f10.7":"F10.7"})
+    data = data.dropna(subset=["F10.7"])
+    data = data.sort_values("Date").reset_index(drop=True)
+    data["YearFrac"] = data["Date"].dt.year + (data["Date"].dt.month - 1)/12.0
+    # numeric time since epoch for linear fit (days since 2000-01-01)
+    base = pd.Timestamp("2000-01-01")
+    data["Days"] = (data["Date"] - base).dt.days
+    # lags
+    data["lag1"] = data["F10.7"].shift(1)
+    data["lag12"] = data["F10.7"].shift(12)
+    data["roll12"] = data["F10.7"].rolling(window=12, min_periods=1).mean()
+    data = data.dropna().reset_index(drop=True)
+    return data
+
+def train_linear(X, y):
+    lr = LinearRegression()
+    lr.fit(X, y)
+    return lr
+
+def train_poly(X, y, degree=3):
+    poly = PolynomialFeatures(degree=degree, include_bias=False)
+    Xp = poly.fit_transform(X)
+    lr = LinearRegression()
+    lr.fit(Xp, y)
+    return lr, poly
+
+def train_sarimax(y_series):
+    # SARIMAX with seasonal monthly (12) terms – keep orders small for speed
+    # Use (p,d,q)=(1,1,1) and seasonal (1,1,1,12); it's a simple baseline.
+    try:
+        model = sm.tsa.SARIMAX(y_series, order=(1,1,1), seasonal_order=(1,1,1,12), trend='c', enforce_stationarity=False, enforce_invertibility=False)
+        res = model.fit(disp=False, maxiter=50)
+        return res
+    except Exception as e:
+        # fallback: try simpler order
+        model = sm.tsa.SARIMAX(y_series, order=(0,1,1), seasonal_order=(0,1,1,12), trend='c', enforce_stationarity=False, enforce_invertibility=False)
+        res = model.fit(disp=False, maxiter=50)
+        return res
+
+def make_future_dates(start_date, periods):
+    return pd.date_range(start=start_date, periods=periods, freq='M')
+
+def ensemble_predictions(dfs_preds):
+    # simple average ensemble over provided arrays (same length)
+    arr = np.vstack([p for p in dfs_preds])
+    return np.nanmean(arr, axis=0)
+
+# --------- Main pipeline (train + forecast) ---------
+def build_and_forecast(file_buffer, train_from_year=2000, predict_from="2025-10-01", predict_to="2030-12-01"):
+    # 1) Load and prepare observed data
+    df_raw = load_observed(file_buffer)
+    # 2) Use data >= train_from_year
+    df = df_raw[df_raw["time-tag"].dt.year >= int(train_from_year)].copy()
+    data = prepare_features(df)
+
+    if data.empty:
+        return {"error":"No valid f10.7 values found for the requested period."}
+
+    # Training set: use all available up to last observed month
+    X_base = data[["Days", "lag1", "lag12", "roll12", "YearFrac"]]
+    y = data["F10.7"].values
+
+    # Train Linear on simple time feature
+    X_time = data[["Days"]].values.reshape(-1,1)
+    lr_time = train_linear(X_time, y)
+
+    # Train polynomial on YearFrac (captures non-linearity)
+    X_year = data[["YearFrac"]].values
+    poly_model, poly_transformer = train_poly(X_year, y, degree=3)
+
+    # Train SARIMAX on the series (index must be datetime)
+    series = pd.Series(data["F10.7"].values, index=data["Date"])
+    sarimax_res = train_sarimax(series)
+
+    # Prepare future dates (monthly) from predict_from to predict_to inclusive
+    start = pd.to_datetime(predict_from)
+    end = pd.to_datetime(predict_to)
+    future_dates = pd.date_range(start=start, end=end, freq='M')  # monthly timestamps
+    n_future = len(future_dates)
+
+    # Predictions:
+    # A) Linear time model (Days since 2000-01-01)
+    base = pd.Timestamp("2000-01-01")
+    Xf_days = np.array((future_dates - base).days).reshape(-1,1)
+    pred_lin = lr_time.predict(Xf_days)
+
+    # B) Polynomial YearFrac model
+    Xf_year = (future_dates.year + (future_dates.month-1)/12.0).reshape(-1,1)
+    Xf_yearp = poly_transformer.transform(Xf_year)
+    pred_poly = poly_model.predict(Xf_yearp)
+
+    # C) SARIMAX forecast
+    try:
+        sarimax_fore = sarimax_res.get_forecast(steps=n_future)
+        pred_sarimax = sarimax_fore.predicted_mean.values
+    except Exception:
+        # fallback: repeat last observed mean
+        pred_sarimax = np.repeat(series.iloc[-12:].mean(), n_future)
+
+    # Ensemble
+    ensemble = ensemble_predictions([pred_lin, pred_poly, pred_sarimax])
+
+    # Build final DataFrame
+    forecast_df = pd.DataFrame({
+        "Date": future_dates,
+        "Pred_Lin": pred_lin,
+        "Pred_Poly": pred_poly,
+        "Pred_SARIMAX": pred_sarimax,
+        "Pred_Ensemble": ensemble
+    })
+    forecast_df["Month"] = forecast_df["Date"].dt.to_period("M").astype(str)
+
+    # Quick evaluation: compute train-fit MAE for each model on last 12 months if available
+    metrics = {}
+    if len(y) >= 24:
+        # use last 12 months as pseudo-holdout
+        hold = 12
+        X_hold_time = X_time[-hold:]
+        y_hold = y[-hold:]
+        metrics["MAE_Lin_hold"] = float(mean_absolute_error(y_hold, lr_time.predict(X_hold_time)))
+        # poly hold
+        X_hold_year = X_year[-hold:]
+        metrics["MAE_Poly_hold"] = float(mean_absolute_error(y_hold, poly_model.predict(poly_transformer.transform(X_hold_year))))
+        # sarimax in-sample forecast of last hold months
+        try:
+            sar_pred_in = sarimax_res.get_prediction(start=series.index[-hold], end=series.index[-1]).predicted_mean.values
+            metrics["MAE_SARIMAX_hold"] = float(mean_absolute_error(y_hold, sar_pred_in))
+        except Exception:
+            metrics["MAE_SARIMAX_hold"] = None
+    else:
+        metrics["MAE_Lin_hold"] = metrics["MAE_Poly_hold"] = metrics["MAE_SARIMAX_hold"] = None
+
+    # Return both raw objects and small displays
+    return {
+        "data_sample": data.tail(6).to_dict(orient="records"),
+        "forecast_df": forecast_df,
+        "metrics": metrics,
+        "models": {
+            "linear": {"coef": float(lr_time.coef_[0]), "intercept": float(lr_time.intercept_)},
+            "poly": {"degree": 3},
+            "sarimax": {"summary": str(sarimax_res.summary())[:1000]}  # truncated
+        }
+    }
+
+# --------- Plotting Helpers ---------
+def plot_observed_and_forecast(df_observed, forecast_df):
+    fig = go.Figure()
+    # Observed series (from df_observed)
+    obs = df_observed[["time-tag","f10.7"]].dropna()
+    fig.add_trace(go.Scatter(x=obs["time-tag"], y=obs["f10.7"], mode='lines+markers', name='Observed', line=dict(color='#0b6ea6')))
+    # Ensemble forecast
+    fig.add_trace(go.Scatter(x=forecast_df["Date"], y=forecast_df["Pred_Ensemble"], mode='lines+markers', name='Ensemble Forecast', line=dict(color='#ff7f0e')))
+    # Individual models
+    fig.add_trace(go.Scatter(x=forecast_df["Date"], y=forecast_df["Pred_Lin"], mode='lines', name='Linear', opacity=0.6))
+    fig.add_trace(go.Scatter(x=forecast_df["Date"], y=forecast_df["Pred_Poly"], mode='lines', name='Poly (deg3)', opacity=0.6))
+    fig.add_trace(go.Scatter(x=forecast_df["Date"], y=forecast_df["Pred_SARIMAX"], mode='lines', name='SARIMAX', opacity=0.6))
+
+    # Threshold bands (risk)
+    fig.add_hline(y=170, line=dict(color='red', dash='dash'), annotation_text="High risk >170", annotation_position="top left")
+    fig.update_layout(title="Observed F10.7 and Forecast (Ensemble)", xaxis_title="Date", yaxis_title="F10.7 (sfu)", template='plotly_white')
+    return fig
+
+# --------- Gradio UI ---------
+def run_app(file_obj, train_year, predict_from, predict_to):
+    out = build_and_forecast(file_obj, train_from_year=train_year, predict_from=predict_from, predict_to=predict_to)
+    if "error" in out:
+        return "Error", None, None, None
+    forecast_df = out["forecast_df"]
+    metrics = out["metrics"]
+    sample = pd.DataFrame(out["data_sample"])
+    fig = plot_observed_and_forecast(load_observed(file_obj), forecast_df)
+    # CSV bytes for download
+    csv_bytes = forecast_df.to_csv(index=False).encode("utf-8")
+    return (
+        sample.to_dict(orient="records"),
+        fig,
+        metrics,
+        csv_bytes
+    )
+
+with gr.Blocks(title="SolarSight — F10.7 Forecast") as demo:
+    gr.Markdown("# 🌞 SolarSight — F10.7 Forecasting (2000–2030)")
+    with gr.Row():
+        with gr.Column(scale=2):
+            file_in = gr.File(label="Upload observed dataset (observed-solar-cycle-indices.json or .csv)")
+            train_year = gr.Slider(minimum=1900, maximum=2025, step=1, value=2000, label="Train from year (use recent trend)")
+            predict_from = gr.Textbox(value="2025-10-01", label="Forecast start (YYYY-MM-DD)")
+            predict_to = gr.Textbox(value="2030-12-01", label="Forecast end (YYYY-MM-DD)")
+            run_btn = gr.Button("Run Forecast")
+            download_btn = gr.Download(label="Download Forecast CSV")
+        with gr.Column(scale=3):
+            sample_table = gr.Dataframe(headers=["Date","F10.7","Days","lag1","lag12","roll12","YearFrac"], interactive=False, label="Recent prepared rows (train sample)")
+            graph_out = gr.Plot(label="Observed & Forecast Plot")
+            metrics_out = gr.JSON(label="Model metrics (MAE)")
+    run_btn.click(fn=run_app, inputs=[file_in, train_year, predict_from, predict_to], outputs=[sample_table, graph_out, metrics_out, download_btn])
+
+# Launch
+if __name__ == "__main__":
+    demo.launch()
