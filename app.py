@@ -586,15 +586,13 @@ with gr.Blocks(title="SolarSight — NASA F10.7 Solar Forecast", css=custom_css)
                     sample_table = gr.Dataframe(
                         headers=["Date", "F10.7", "Days", "lag1", "lag12", "roll12", "YearFrac"], 
                         interactive=False, 
-                        label="Recent Training Data",
-                        height=400
+                        label="Recent Training Data"
                     )
                     gr.Markdown("*Showing the most recent data points used for model training*", elem_classes="param-help")
                 
                 with gr.TabItem("🎯 Model Performance"):
                     metrics_out = gr.JSON(
-                        label="Model Evaluation Metrics",
-                        height=300
+                        label="Model Evaluation Metrics"
                     )
                     gr.Markdown("""
                     **Metrics Explanation:**
