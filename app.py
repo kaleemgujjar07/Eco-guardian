@@ -219,27 +219,16 @@ def run_app(file_obj, train_year, predict_from, predict_to):
 
 # Custom CSS for better styling
 custom_css = """
-# SolarSight Custom Styles
 .gradio-container {
     font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
 }
-.header {
+.header-section {
     background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
     padding: 2rem;
     border-radius: 15px;
     color: white;
     text-align: center;
     margin-bottom: 2rem;
-}
-.header h1 {
-    margin: 0;
-    font-size: 2.5rem;
-    font-weight: 700;
-}
-.header p {
-    margin: 0.5rem 0 0 0;
-    font-size: 1.2rem;
-    opacity: 0.9;
 }
 .risk-card {
     background: #fff3cd;
@@ -248,24 +237,12 @@ custom_css = """
     padding: 1rem;
     margin: 1rem 0;
 }
-.risk-card h3 {
-    color: #856404;
-    margin: 0 0 0.5rem 0;
-}
-.risk-card p {
-    margin: 0;
-    color: #856404;
-}
 .info-card {
     background: #d1ecf1;
     border: 2px solid #bee5eb;
     border-radius: 10px;
     padding: 1rem;
     margin: 1rem 0;
-}
-.info-card h3 {
-    color: #0c5460;
-    margin: 0 0 0.5rem 0;
 }
 .model-card {
     background: #f8f9fa;
@@ -281,12 +258,17 @@ custom_css = """
     padding: 1rem;
     text-align: center;
 }
+.param-help {
+    font-size: 0.9em;
+    color: #666;
+    margin-top: 0.25rem;
+}
 """
 
 with gr.Blocks(title="SolarSight — F10.7 Solar Forecast", css=custom_css) as demo:
     
     # Header Section
-    with gr.Column(elem_classes="header"):
+    with gr.Column(elem_classes="header-section"):
         gr.Markdown("""
         # 🌞 SolarSight - F10.7 Solar Radio Flux Forecasting
         *Predicting Solar Activity for Space Weather Applications*
@@ -315,10 +297,9 @@ with gr.Blocks(title="SolarSight — F10.7 Solar Forecast", css=custom_css) as d
             # Upload Section
             gr.Markdown("### 📁 Upload Solar Data")
             file_in = gr.File(
-                label="Upload observed dataset",
-                file_types=[".json", ".csv"],
-                info="Upload observed-solar-cycle-indices.json or .csv file"
+                label="Upload observed dataset (JSON or CSV format)"
             )
+            gr.Markdown("**Supported formats:** observed-solar-cycle-indices.json or .csv", elem_classes="param-help")
             
             # Training Parameters
             gr.Markdown("### ⚙️ Model Parameters")
@@ -327,34 +308,32 @@ with gr.Blocks(title="SolarSight — F10.7 Solar Forecast", css=custom_css) as d
                 maximum=2025, 
                 step=1, 
                 value=2000, 
-                label="Training Start Year",
-                info="Use recent data for better trend capture"
+                label="Training Start Year"
             )
+            gr.Markdown("Use recent data for better trend capture", elem_classes="param-help")
             
             # Forecast Period
             with gr.Row():
                 predict_from = gr.Textbox(
                     value="2025-10-01", 
-                    label="Forecast Start",
-                    info="YYYY-MM-DD format"
+                    label="Forecast Start Date"
                 )
                 predict_to = gr.Textbox(
                     value="2030-12-01", 
-                    label="Forecast End", 
-                    info="YYYY-MM-DD format"
+                    label="Forecast End Date"
                 )
+            gr.Markdown("Use YYYY-MM-DD format", elem_classes="param-help")
             
             # Action Buttons
             with gr.Row():
-                run_btn = gr.Button("🚀 Generate Forecast", variant="primary", size="lg")
+                run_btn = gr.Button("🚀 Generate Forecast", variant="primary")
             
             # Download Section
             with gr.Column(elem_classes="download-section"):
                 gr.Markdown("### 📥 Download Results")
                 download_file = gr.File(
                     label="Download Forecast CSV", 
-                    visible=True,
-                    file_types=[".csv"]
+                    visible=True
                 )
         
         # Right Panel - Results
@@ -370,8 +349,7 @@ with gr.Blocks(title="SolarSight — F10.7 Solar Forecast", css=custom_css) as d
             with gr.Tabs():
                 with gr.TabItem("📈 Forecast Visualization"):
                     graph_out = gr.Plot(
-                        label="Solar Activity Forecast", 
-                        show_label=True
+                        label="Solar Activity Forecast"
                     )
                 
                 with gr.TabItem("📊 Training Data"):
@@ -383,9 +361,9 @@ with gr.Blocks(title="SolarSight — F10.7 Solar Forecast", css=custom_css) as d
                 
                 with gr.TabItem("📋 Model Performance"):
                     metrics_out = gr.JSON(
-                        label="Model Evaluation Metrics",
-                        info="MAE (Mean Absolute Error) on validation set"
+                        label="Model Evaluation Metrics"
                     )
+                    gr.Markdown("MAE (Mean Absolute Error) on validation set", elem_classes="param-help")
     
     # Footer
     gr.Markdown("""
@@ -403,3 +381,53 @@ with gr.Blocks(title="SolarSight — F10.7 Solar Forecast", css=custom_css) as d
 # Launch
 if __name__ == "__main__":
     demo.launch()
+Key Changes Made:
+Removed info parameter from gr.File() and gr.JSON()
+
+Used separate Markdown elements for help text instead of info
+
+Added CSS classes for consistent styling
+
+Kept all visual improvements without using unsupported parameters
+
+Alternative Simple Version (if above still has issues):
+python
+# Simple working version without advanced CSS
+with gr.Blocks(title="SolarSight — F10.7 Solar Forecast") as demo:
+    
+    gr.Markdown("""
+    # 🌞 SolarSight - F10.7 Solar Radio Flux Forecasting
+    *NASA Hackathon Project - Predicting Solar Activity for Space Weather Applications*
+    """)
+    
+    with gr.Row():
+        with gr.Column(scale=1):
+            gr.Markdown("### 📁 Upload Solar Data")
+            file_in = gr.File(label="Upload observed dataset (JSON or CSV)")
+            gr.Markdown("Supported: observed-solar-cycle-indices.json or .csv")
+            
+            gr.Markdown("### ⚙️ Model Parameters")
+            train_year = gr.Slider(1900, 2025, value=2000, label="Training Start Year")
+            
+            predict_from = gr.Textbox(value="2025-10-01", label="Forecast Start (YYYY-MM-DD)")
+            predict_to = gr.Textbox(value="2030-12-01", label="Forecast End (YYYY-MM-DD)")
+            
+            run_btn = gr.Button("🚀 Generate Forecast", variant="primary")
+            download_file = gr.File(label="Download Forecast CSV")
+            
+        with gr.Column(scale=2):
+            with gr.Tabs():
+                with gr.TabItem("📈 Forecast"):
+                    graph_out = gr.Plot(label="Solar Activity Forecast")
+                with gr.TabItem("📊 Data"):
+                    sample_table = gr.Dataframe(label="Training Data Sample")
+                with gr.TabItem("📋 Metrics"):
+                    metrics_out = gr.JSON(label="Model Performance")
+    
+    run_btn.click(
+        fn=run_app, 
+        inputs=[file_in, train_year, predict_from, predict_to], 
+        outputs=[sample_table, graph_out, metrics_out, download_file]
+    )
+
+demo.launch()
