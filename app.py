@@ -198,18 +198,24 @@ def plot_observed_and_forecast(df_observed, forecast_df):
 def run_app(file_obj, train_year, predict_from, predict_to):
     out = build_and_forecast(file_obj, train_from_year=train_year, predict_from=predict_from, predict_to=predict_to)
     if "error" in out:
-        return "Error", None, None, None
+        return "Error", None, None, None, None
     forecast_df = out["forecast_df"]
     metrics = out["metrics"]
     sample = pd.DataFrame(out["data_sample"])
     fig = plot_observed_and_forecast(load_observed(file_obj), forecast_df)
-    # CSV bytes for download
-    csv_bytes = forecast_df.to_csv(index=False).encode("utf-8")
+    
+    # Save CSV to temporary file for download
+    import tempfile
+    import os
+    with tempfile.NamedTemporaryFile(mode="w", suffix=".csv", delete=False) as f:
+        forecast_df.to_csv(f.name, index=False)
+        file_path = f.name
+    
     return (
         sample.to_dict(orient="records"),
         fig,
         metrics,
-        csv_bytes
+        file_path
     )
 
 with gr.Blocks(title="SolarSight — F10.7 Forecast") as demo:
@@ -221,12 +227,17 @@ with gr.Blocks(title="SolarSight — F10.7 Forecast") as demo:
             predict_from = gr.Textbox(value="2025-10-01", label="Forecast start (YYYY-MM-DD)")
             predict_to = gr.Textbox(value="2030-12-01", label="Forecast end (YYYY-MM-DD)")
             run_btn = gr.Button("Run Forecast")
-            download_btn = gr.Download(label="Download Forecast CSV")
+            download_file = gr.File(label="Download Forecast CSV", visible=True)
         with gr.Column(scale=3):
             sample_table = gr.Dataframe(headers=["Date","F10.7","Days","lag1","lag12","roll12","YearFrac"], interactive=False, label="Recent prepared rows (train sample)")
             graph_out = gr.Plot(label="Observed & Forecast Plot")
             metrics_out = gr.JSON(label="Model metrics (MAE)")
-    run_btn.click(fn=run_app, inputs=[file_in, train_year, predict_from, predict_to], outputs=[sample_table, graph_out, metrics_out, download_btn])
+    
+    run_btn.click(
+        fn=run_app, 
+        inputs=[file_in, train_year, predict_from, predict_to], 
+        outputs=[sample_table, graph_out, metrics_out, download_file]
+    )
 
 # Launch
 if __name__ == "__main__":
